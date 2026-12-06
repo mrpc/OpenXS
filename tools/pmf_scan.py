@@ -1254,10 +1254,13 @@ def main():
         scan_root = os.environ.get("OPENXS_SCAN_LABEL")
         fs_findings = []
         # OPENXS_FS_ROOTS (newline-separated, set by run_scheduled_scan.sh
-        # in accounts mode): the full per-file fs checks run every night on
-        # the same web roots the YARA/ClamAV pass covers; the rest of each
-        # account home is fs-checked on a rolling basis, one night in
-        # OPENXS_ROLLING_SCAN_DAYS per account (fs_scan.rolling_homes).
+        # in accounts mode): content (YARA/ClamAV/maldet) always covers
+        # every web root every night regardless; the fs-hygiene check
+        # (SUID/world-writable/symlink/stray-binary) on those same web
+        # roots is, like the rest of each account home, on a rolling
+        # basis - one night in OPENXS_ROLLING_SCAN_DAYS per root (found
+        # 2026-12-06: checking every web root's fs-hygiene in full every
+        # night was 90% of a 33.8h scan, see fs_scan.rolling_web_roots).
         # Panel-disabled sites are already left out of fs_roots except on
         # their own night (disabled_sites.py tonight), so on that night
         # they get both passes. Unset = the old behavior, full scan of
@@ -1268,16 +1271,19 @@ def main():
             prune = [p for p in ignore_patterns[0] if p.endswith("/")]
             if fs_roots:
                 raw = []
-                for fs_root in fs_roots:
+                days = int(os.environ.get("OPENXS_ROLLING_SCAN_DAYS", "7") or "0")
+                day_index = int(time.time() // 86400)
+                web_tonight = fs_scan.rolling_web_roots(fs_roots, days, day_index)
+                for fs_root in web_tonight:
                     if os.path.isdir(fs_root):
                         raw += fs_scan.scan(fs_root, prune)
-                days = int(os.environ.get("OPENXS_ROLLING_SCAN_DAYS", "7") or "0")
-                tonight = fs_scan.rolling_homes(scan_root, days, int(time.time() // 86400))
-                # web roots were just covered above - don't walk them twice
+                tonight = fs_scan.rolling_homes(scan_root, days, day_index)
+                # web roots on rotation tonight were just covered above - don't walk them twice
                 skip_web = [r.rstrip("/") + "/" for r in fs_roots]
                 for home in tonight:
                     raw += fs_scan.scan(home, prune + skip_web)
-                print(f"# fs: {len(fs_roots)} web root(s) in full, {len(tonight)} home(s) "
+                print(f"# fs: {len(web_tonight)} of {len(fs_roots)} web root(s) on the "
+                      f"{days}-day rotation, {len(tonight)} home(s) "
                       f"outside the web root on the {days}-day rotation", file=sys.stderr)
             else:
                 raw = fs_scan.scan(scan_root, prune)
