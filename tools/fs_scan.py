@@ -124,6 +124,33 @@ def rolling_homes(accounts_dir, days, day_index):
     return [h for h in entries if on_rotation(h, days, day_index)]
 
 
+def rolling_web_roots(fs_roots, days, day_index):
+    """Of the web roots (fs_roots: content-scanned in full every night by
+    YARA/ClamAV/maldet regardless), the ones whose turn it is tonight for
+    the *fs-hygiene* check (SUID/world-writable/symlink/stray-binary -
+    permission and filetype signs, not malware content). Found 2026-12-06:
+    running fs_scan.scan() in full on every web root every single night
+    (unlike the non-web-root homes, already on rotation since 2026-11-08)
+    was 90% (109282s of 121632s) of a scan that took 33.8 hours total -
+    a second full os.walk()+open()-per-file pass over nearly the same
+    1.47M files YARA already reads content from, on HDD RAID1 where many
+    small random reads are the slowest thing you can ask for.
+
+    Hashed on each root's FULL path, not just its basename like
+    on_rotation()/rolling_homes() - web roots are routinely named
+    identically across accounts (every account's is ".../public_html"),
+    so basename-hashing them would put every single one on the same
+    night instead of spreading them out. days <= 0 keeps the old
+    behavior (every root, every night) rather than on_rotation's
+    "never" - unlike the extra homes, web roots were always fs-checked
+    unconditionally before this existed, so an unset/0 rotation setting
+    must not silently stop checking them."""
+    import zlib
+    if days <= 0:
+        return list(fs_roots)
+    return [r for r in fs_roots if zlib.crc32(r.rstrip("/").encode()) % days == day_index % days]
+
+
 def scan(root, prune=()):
     """prune: ignore-file directory entries (plain substrings ending in
     "/") - a directory whose path+"/" contains one is never walked, the

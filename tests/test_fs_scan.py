@@ -204,6 +204,26 @@ def test_rolling_homes_covers_every_home_once_per_cycle(tmp_path):
     assert fs_scan.rolling_homes(str(tmp_path), 0, 0) == []
 
 
+def test_rolling_web_roots_covers_every_root_once_per_cycle_and_spreads_them():
+    # Same basename ("public_html") for every account - rolling_homes'
+    # basename-hash would put them all on the same night; this must not.
+    roots = [f"/home/acct{i}/public_html" for i in range(20)]
+    seen = []
+    per_day_counts = []
+    for day in range(7):
+        tonight = fs_scan.rolling_web_roots(roots, 7, day)
+        per_day_counts.append(len(tonight))
+        seen += tonight
+    assert sorted(seen) == sorted(roots)
+    assert max(per_day_counts) < len(roots)  # not all 20 bunched onto one night
+
+
+def test_rolling_web_roots_days_zero_means_every_root_every_night():
+    roots = [f"/home/acct{i}/public_html" for i in range(5)]
+    assert fs_scan.rolling_web_roots(roots, 0, 0) == roots
+    assert fs_scan.rolling_web_roots(roots, 0, 3) == roots
+
+
 def test_scan_prunes_ignored_directories(tmp_path):
     emails = tmp_path / "var" / "emails" / "2026"
     emails.mkdir(parents=True)
