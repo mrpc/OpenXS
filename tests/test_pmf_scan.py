@@ -967,7 +967,7 @@ def test_maldet_scan_timeout_still_reads_hits_logged_so_far(tmp_path, monkeypatc
     event_log.write_text("Nov 09 2026 maldet(4242): {hit} malware hit {HEX}x.y found for /tmp/a.php\n")
     monkeypatch.setattr(pmf_scan, "MALDET_EVENT_LOG", str(event_log))
     assert pmf_scan.maldet_scan(["/tmp/a.php"]) == [("/tmp/a.php", "{HEX}x.y")]
-    assert "maldet timed out after 600s" in capsys.readouterr().err
+    assert "maldet timed out after 3600s" in capsys.readouterr().err
 
 
 def test_clamav_scan_file_list_keeps_non_utf8_paths(monkeypatch):

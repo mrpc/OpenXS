@@ -810,7 +810,11 @@ def _run_detector(cmd, label, n_files, timeout=600):
     stderr so scan.log shows the pass was cut short instead of claiming
     "0 additional hit(s)". Found live 2026-11-09: on a 7.5M-file server
     both ClamAV and maldet hit the 600s limit every night (601.2s/601.1s
-    in # Timing:) and silently returned nothing."""
+    in # Timing:) and silently returned nothing. maldet alone got a
+    longer timeout from 2026-12-14: it runs noticeably slower per file
+    than clamdscan, and still timed out at 600s on just 27k files
+    (within the recent-48h filter below) while ClamAV finished the same
+    kind of load comfortably."""
     try:
         return subprocess.run(cmd, capture_output=True, text=True, errors="surrogateescape",
                               timeout=timeout).stdout
@@ -945,7 +949,7 @@ def maldet_scan(filenames):
             tmp_path = tf.name
         out = _run_detector(
             [maldet_bin, "-co", "quarantine_hits=0,scan_clamscan=0,email_alert=0", "-f", tmp_path],
-            "maldet", len(filenames),
+            "maldet", len(filenames), timeout=3600,
         )
     except Exception as e:
         print(f"# WARNING: maldet pass failed ({type(e).__name__}: {e}) - no maldet results", file=sys.stderr)
