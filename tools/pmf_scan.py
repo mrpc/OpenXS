@@ -902,6 +902,33 @@ def detector_files(filenames):
           file=sys.stderr)
     return [fname for _, fname in recent]
 
+MALDET_EXCLUDE_FILE = os.environ.get("OPENXS_MALDET_EXCLUDE_FILE", "/etc/openxs/maldet_exclude")
+
+
+def load_maldet_excludes(path=MALDET_EXCLUDE_FILE):
+    """Plain substrings, one per line (# comments/blank lines ignored) -
+    same style as /etc/openxs/ignore and wp_db_scan.py's db_scan_exclude,
+    but maldet-only: a matching path is skipped by maldet while ClamAV/
+    YARA/fs still cover it. For a directory some deploy process rebuilds
+    from scratch on every run (new inode -> new ctime) even when its
+    content is unchanged, which would otherwise make detector_files()
+    hand the same files to maldet every night and time it out. Found live
+    2026-12-16: an app's own atomic-deploy webhook does exactly this to
+    its vendor/ (git archive + composer install into a staging dir, then
+    rename live) on every push, regardless of whether dependencies
+    actually changed."""
+    patterns = []
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    patterns.append(line)
+    except OSError:
+        pass
+    return patterns
+
+
 MALDET_EVENT_LOG = "/usr/local/maldetect/logs/event_log"
 
 def maldet_scan(filenames):
@@ -1238,7 +1265,10 @@ def main():
                 pf.write("maldet\t0")
         except OSError:
             pass
-        maldet_findings = maldet_scan(detector_list)
+        maldet_excludes = load_maldet_excludes()
+        maldet_list = ([f for f in detector_list if not any(p in f for p in maldet_excludes)]
+                       if maldet_excludes else detector_list)
+        maldet_findings = maldet_scan(maldet_list)
         t_maldet_done = time.perf_counter()
         for fname, sig in maldet_findings:
             print(f"{fname}\t{sig} (maldet)")

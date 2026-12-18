@@ -1052,6 +1052,17 @@ def test_detector_files_large_list_keeps_recent_mtime_or_ctime(tmp_path, monkeyp
     assert "ClamAV/maldet: 2 of 3 file(s)" in capsys.readouterr().err
 
 
+def test_load_maldet_excludes_plain_substrings(tmp_path):
+    exclude_file = tmp_path / "maldet_exclude"
+    exclude_file.write_text("/vendor/\n# a comment\n\n/node_modules/\n")
+    patterns = pmf_scan.load_maldet_excludes(str(exclude_file))
+    assert patterns == ["/vendor/", "/node_modules/"]
+
+
+def test_load_maldet_excludes_missing_file_returns_empty():
+    assert pmf_scan.load_maldet_excludes("/nonexistent/path") == []
+
+
 def test_known_webshell_rules_are_high_confidence():
     # Found 2026-11-10: these sat as yara_heuristic, so live b374k copies
     # were flagged every night and never auto-quarantined.
